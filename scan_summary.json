@@ -1,11 +1,11 @@
 {
-  "seduta": "2026-12-15",
+  "seduta": "2026-12-16",
   "universo": 503,
   "analizzati": 502,
   "errori": 1,
-  "cross_up": 15,
-  "cross_down": 35,
-  "nuovi_segnali_storico": 50,
-  "totale_segnali_storico": 2143,
-  "aggiornato_utc": "2026-12-16T00:27:22.305111+00:00"
+  "cross_up": 75,
+  "cross_down": 6,
+  "nuovi_segnali_storico": 81,
+  "totale_segnali_storico": 2224,
+  "aggiornato_utc": "2026-12-17T03:18:56.557888+00:00"
 }
