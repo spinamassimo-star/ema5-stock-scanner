@@ -1,11 +1,21 @@
 {
-  "seduta": "2026-12-16",
+  "seduta": "2026-12-18",
   "universo": 503,
   "analizzati": 502,
   "errori": 1,
-  "cross_up": 75,
-  "cross_down": 6,
-  "nuovi_segnali_storico": 81,
-  "totale_segnali_storico": 2224,
-  "aggiornato_utc": "2026-12-17T03:18:56.557888+00:00"
+  "cross_up": 119,
+  "cross_down": 9,
+  "nuovi_segnali_storico": 128,
+  "totale_segnali_storico": 2352,
+  "reversal_long": 3,
+  "reversal_short": 4,
+  "reversal_nuovi_storico": 7,
+  "reversal_totale_storico": 7,
+  "bollinger_periodo": 20,
+  "bollinger_dev": 2.0,
+  "pin_min_wick": 0.6,
+  "pin_max_body": 0.3,
+  "pin_max_opposite_wick": 0.2,
+  "reversal_rientro": true,
+  "aggiornato_utc": "2026-12-20T10:55:17.922641+00:00"
 }
