@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 import yfinance as yf
+from reversal import detect_reversal, COLUMNS as REV_COLUMNS, BB_PERIOD, BB_STD, PIN_MIN_WICK, PIN_MAX_BODY, PIN_MAX_OPPOSITE_WICK, REQUIRE_REENTRY
 
 URL = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 MIN_EMA_SLOPE_PCT = 0.10
@@ -24,15 +25,18 @@ def scan_symbol(symbol, cutoff_date):
     data = yf.download(symbol, period="1y", interval="1d", auto_adjust=True, progress=False, threads=False)
     if data.empty:
         raise ValueError("Download vuoto")
-    close = data["Close"]
-    volume = data["Volume"]
-    if isinstance(close, pd.DataFrame):
-        close = close.iloc[:, 0]
-    if isinstance(volume, pd.DataFrame):
-        volume = volume.iloc[:, 0]
-    bars = pd.DataFrame({"close": close, "volume": volume}).sort_index()
+    cols = {}
+    for field in ("Open", "High", "Low", "Close", "Volume"):
+        values = data[field]
+        if isinstance(values, pd.DataFrame):
+            values = values.iloc[:, 0]
+        cols[field.lower()] = pd.to_numeric(values, errors="coerce")
+    bars = pd.DataFrame(cols).sort_index()
+    bars = bars[~bars.index.duplicated(keep="last")]
     bars = bars[pd.to_datetime(bars.index).date <= cutoff_date]
     bars = bars.dropna(subset=["close"])
+    if bars[["open", "high", "low"]].tail(BB_PERIOD + 1).isna().any().any():
+        raise ValueError("Dati OHLC mancanti")
     if len(bars) < 100:
         raise ValueError("Storico insufficiente")
     last_date = pd.Timestamp(bars.index[-1]).date()
@@ -48,8 +52,9 @@ def scan_symbol(symbol, cutoff_date):
         signal = "CROSS UP"
     elif c_prev >= e_prev and c_last < e_last and slope <= -MIN_EMA_SLOPE_PCT:
         signal = "CROSS DOWN"
+    reversal = detect_reversal(bars, symbol)
     if signal is None:
-        return None
+        return None, reversal
     recent = bars.tail(20)
     volume_20 = recent["volume"].dropna()
     if len(volume_20) < 20:
@@ -68,30 +73,29 @@ def scan_symbol(symbol, cutoff_date):
         "Pendenza EMA %": round(slope, 3),
         "Volume medio 20G": round(avg_volume) if pd.notna(avg_volume) else None,
         "Controvalore medio 20G (M$)": round(avg_turnover_m, 2) if pd.notna(avg_turnover_m) else None,
-    }
+    }, reversal
 
 
-def update_history(current_signals):
-    if HISTORY_FILE.exists():
-        history = pd.read_csv(HISTORY_FILE, dtype={"Ticker": str, "Data": str})
-        for column in COLUMNS:
+def update_history(current_signals, history_file=HISTORY_FILE, columns=COLUMNS, keys=("Data", "Ticker", "Segnale")):
+    if history_file.exists():
+        history = pd.read_csv(history_file, dtype={"Ticker": str, "Data": str})
+        for column in columns:
             if column not in history.columns:
                 history[column] = pd.NA
-        history = history[COLUMNS]
     else:
-        history = pd.DataFrame(columns=COLUMNS)
-    previous_keys = set(zip(history["Data"].astype(str), history["Ticker"].astype(str), history["Segnale"].astype(str)))
+        history = pd.DataFrame(columns=columns)
+    previous = set(history[list(keys)].astype(str).itertuples(index=False, name=None))
     new_rows = []
     for _, row in current_signals.iterrows():
-        key = (str(row["Data"]), str(row["Ticker"]), str(row["Segnale"]))
-        if key not in previous_keys:
+        key = tuple(str(row[col]) for col in keys)
+        if key not in previous:
             new_rows.append(row.to_dict())
-            previous_keys.add(key)
+            previous.add(key)
     if new_rows:
-        history = pd.concat([history, pd.DataFrame(new_rows, columns=COLUMNS)], ignore_index=True)
-    history = history.drop_duplicates(subset=["Data", "Ticker", "Segnale"], keep="first")
+        history = pd.DataFrame(new_rows) if history.empty else pd.concat([history, pd.DataFrame(new_rows)], ignore_index=True)
+    history = history.drop_duplicates(subset=list(keys), keep="first")
     history = history.sort_values(["Data", "Ticker", "Segnale"], ascending=[False, True, True])
-    history.to_csv(HISTORY_FILE, index=False)
+    history.to_csv(history_file, index=False)
     return len(new_rows), len(history)
 
 
@@ -106,14 +110,16 @@ def main():
     if not eligible:
         raise RuntimeError("Nessuna seduta completata individuata")
     cutoff_date = eligible[-1]
-    results, failures, processed = [], [], 0
+    results, reversals, failures, processed = [], [], [], 0
     print(f"Seduta richiesta: {cutoff_date}; titoli: {len(symbols)}", flush=True)
     for i, symbol in enumerate(symbols, 1):
         try:
-            row = scan_symbol(symbol, cutoff_date)
+            row, reversal = scan_symbol(symbol, cutoff_date)
             processed += 1
             if row:
                 results.append(row)
+            if reversal:
+                reversals.append(reversal)
         except Exception as exc:
             failures.append({"Ticker": symbol, "Errore": str(exc)})
         if i % 50 == 0:
@@ -124,11 +130,20 @@ def main():
     df.to_csv("signals.csv", index=False)
     pd.DataFrame(failures, columns=["Ticker", "Errore"]).to_csv("scan_errors.csv", index=False)
     nuovi_segnali, totale_storico = update_history(df)
+    rev = pd.DataFrame(reversals, columns=REV_COLUMNS).sort_values("Estensione σ", ascending=False)
+    rev.to_csv("reversal_signals.csv", index=False)
+    rev_new, rev_total = update_history(rev, Path("reversal_history.csv"), REV_COLUMNS, ("Data", "Ticker", "Segnale"))
     summary = {
         "seduta": str(cutoff_date), "universo": len(symbols), "analizzati": processed,
         "errori": len(failures), "cross_up": int((df["Segnale"] == "CROSS UP").sum()),
         "cross_down": int((df["Segnale"] == "CROSS DOWN").sum()),
         "nuovi_segnali_storico": nuovi_segnali, "totale_segnali_storico": totale_storico,
+        "reversal_long": int((rev["Segnale"] == "LONG").sum()),
+        "reversal_short": int((rev["Segnale"] == "SHORT").sum()),
+        "reversal_nuovi_storico": rev_new, "reversal_totale_storico": rev_total,
+        "bollinger_periodo": BB_PERIOD, "bollinger_dev": BB_STD,
+        "pin_min_wick": PIN_MIN_WICK, "pin_max_body": PIN_MAX_BODY,
+        "pin_max_opposite_wick": PIN_MAX_OPPOSITE_WICK, "reversal_rientro": REQUIRE_REENTRY,
         "aggiornato_utc": datetime.now(ZoneInfo("UTC")).isoformat(),
     }
     Path("scan_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
