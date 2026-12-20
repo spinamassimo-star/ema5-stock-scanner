@@ -6,9 +6,14 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 import streamlit as st
+from reversal_view import show_reversal, tradingview
 
 st.set_page_config(page_title="Stock Scanner EMA 5", page_icon="📈", layout="wide")
-st.title("📈 STOCK SCANNER EMA 5")
+st.title("📈 STOCK SCANNER S&P 500")
+strategy = st.sidebar.radio("Strategia", ["EMA5 Cross", "Bollinger Reversal"])
+if strategy == "Bollinger Reversal":
+    show_reversal()
+    st.stop()
 st.caption("S&P 500 | Daily | CROSS confermati | Pendenza EMA5 minima ±0,10%")
 
 signals_path = Path("signals.csv")
@@ -89,7 +94,8 @@ b.metric("CROSS UP", up)
 c.metric("CROSS DOWN", down)
 d.metric("Errori / dati mancanti", errors_count if errors_count is not None else "N/D")
 
-latest_session = str(df["Data"].max()) if not df.empty else "Nessun segnale"
+latest_session = (summary or {}).get("seduta") if isinstance(summary, dict) else None
+latest_session = latest_session or (str(df["Data"].max()) if not df.empty else "Nessun segnale")
 st.write("**Ultima seduta nei risultati:**", latest_session)
 if scan_time:
     try:
@@ -155,7 +161,7 @@ elif ordinamento == "Ticker A-Z":
 
 tabella = tabella.copy()
 tabella["Grafico TradingView"] = tabella["Ticker"].apply(
-    lambda ticker: "https://www.tradingview.com/chart/?symbol=" + quote("NASDAQ:" + str(ticker), safe=":")
+    tradingview
 )
 
 column_config = {
@@ -177,4 +183,3 @@ st.download_button(
     file_name="segnali_ema5.csv",
     mime="text/csv",
 )
-
