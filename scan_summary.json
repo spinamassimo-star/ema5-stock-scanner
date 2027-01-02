@@ -5,11 +5,11 @@
   "errori": 1,
   "cross_up": 6,
   "cross_down": 57,
-  "nuovi_segnali_storico": 63,
+  "nuovi_segnali_storico": 0,
   "totale_segnali_storico": 2815,
   "reversal_long": 1,
   "reversal_short": 3,
-  "reversal_nuovi_storico": 4,
+  "reversal_nuovi_storico": 0,
   "reversal_totale_storico": 34,
   "bollinger_periodo": 20,
   "bollinger_dev": 2.0,
@@ -17,5 +17,5 @@
   "pin_max_body": 0.3,
   "pin_max_opposite_wick": 0.2,
   "reversal_rientro": true,
-  "aggiornato_utc": "2027-01-01T03:51:41.485178+00:00"
+  "aggiornato_utc": "2027-01-02T03:31:55.817459+00:00"
 }
